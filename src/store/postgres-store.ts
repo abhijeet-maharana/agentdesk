@@ -123,7 +123,12 @@ export class PostgresStore implements Store {
           ${
             search
               ? sql`and (l.phone_number ilike ${search}
-                  ${digits ? sql`or l.phone_number like ${`%${digits}%`}` : sql``}
+                  ${
+                    digits
+                      ? sql`or (l.phone_number not like '%:%'
+                          and regexp_replace(l.phone_number, '[^0-9]', '', 'g') like ${`%${digits}%`})`
+                      : sql``
+                  }
                   or exists (
                     select 1 from ${t} x where x.phone_number = l.phone_number
                       and (x.message ilike ${search} or x.metadata->>'profile_name' ilike ${search})))`

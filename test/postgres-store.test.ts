@@ -133,8 +133,18 @@ describe.skipIf(!url)('PostgresStore on an app table it shares', () => {
     expect(await list({ channel: 'whatsapp' })).toEqual([['whatsapp:919876543210', 'whatsapp', 1, false]]);
     expect(await list({ search: 'pune' })).toEqual([['web:abc', 'web', 1, false]]);
     // A number finds its chat with or without the country code, spaces, + or dashes.
-    for (const search of ['9876543210', '98765 43210', '+91 98765-43210', '+919876543210']) {
+    for (const search of ['9876543210', '98765 43210', '91 9876543210', '+91 98765-43210', '+919876543210']) {
       expect(await list({ search })).toEqual([['whatsapp:919876543210', 'whatsapp', 1, false]]);
+    }
+    // Also when the app saved the number without the country code, or with + and spaces.
+    for (const saved of ['9123456789', '+91 91234 56789']) {
+      await sql.unsafe(
+        `insert into ${table} (phone_number, message, role) values ('${saved}', 'hello', 'user')`,
+      );
+      for (const search of ['9123456789', '919123456789', '+91 91234-56789']) {
+        expect((await list({ search })).map(([id]) => id)).toEqual([`whatsapp:${saved}`]);
+      }
+      await sql.unsafe(`delete from ${table} where phone_number = '${saved}'`);
     }
 
     await store.markRead('web:abc');

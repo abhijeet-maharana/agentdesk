@@ -57,7 +57,7 @@ export class MemoryStore implements Store {
       if (
         search &&
         !id.toLowerCase().includes(search) &&
-        !(digits && id.includes(digits)) &&
+        !(digits && last.channel === 'whatsapp' && id.replace(/\D/g, '').includes(digits)) &&
         !rows.some(
           (r) =>
             r.text.toLowerCase().includes(search) || r.data?.whatsapp?.name?.toLowerCase().includes(search),

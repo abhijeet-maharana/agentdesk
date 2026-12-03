@@ -107,6 +107,26 @@ describe('inbox API', () => {
     ]);
   });
 
+  it('finds a number with +91, 91 or no country code, however it was saved', async () => {
+    const { store, call } = setup();
+    for (const id of ['whatsapp:919876543210', 'whatsapp:9123456789', 'web:5550001234']) {
+      await store.add({ conversationId: id, channel: id.split(':')[0] ?? '', role: 'user', text: 'hi' });
+    }
+    const find = async (search: string) =>
+      (
+        (await (await call(`/conversations?search=${encodeURIComponent(search)}`)).json()) as {
+          conversations: Array<{ conversationId: string }>;
+        }
+      ).conversations.map((c) => c.conversationId);
+
+    for (const search of ['9876543210', '919876543210', '+91 98765-43210']) {
+      expect(await find(search)).toEqual(['whatsapp:919876543210']);
+    }
+    for (const search of ['9123456789', '919123456789', '+91 91234 56789']) {
+      expect(await find(search)).toEqual(['whatsapp:9123456789']);
+    }
+  });
+
   it('gives the inbox its config, with quick replies', async () => {
     const { call } = setup();
     expect(await (await call('/inbox-config')).json()).toMatchObject({
