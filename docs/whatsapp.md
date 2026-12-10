@@ -79,7 +79,7 @@ The note tells the agent why; it is neither sent nor stored. The call returns at
 | Option | Meaning |
 |---|---|
 | `transcriptionApi: transcriptions` | `POST /audio/transcriptions` (OpenAI, Groq, …) |
-| `transcriptionApi: chat` | The audio goes to a chat model that takes audio input (e.g. Gemini through a gateway) |
+| `transcriptionApi: chat` | The audio goes to a chat model that takes audio input (e.g. Gemini through a gateway), as a `file` part with a `data:audio/...` URL in its real format (OGG Opus from WhatsApp) |
 | `speechModel`, `speechVoice`, `speechFormat` | Voice replies. Converted to OGG Opus with ffmpeg (in the Docker image) unless the API returns `opus` |
 | `voiceRequestPattern`, `textRequestPattern` | Regexes for "reply by voice" / "don't" in the customer's words |
 

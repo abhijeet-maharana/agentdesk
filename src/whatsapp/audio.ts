@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createOpenAI, type OpenAIProvider } from '@ai-sdk/openai';
-import { generateSpeech, generateText, transcribe } from 'ai';
+import { generateSpeech, transcribe } from 'ai';
 import type { Config } from '../config.js';
 
 type AudioConfig = NonNullable<NonNullable<Config['whatsapp']>['audio']>;
@@ -17,7 +17,8 @@ export class Audio {
 
   constructor(
     private readonly config: AudioConfig,
-    apiKey: string | undefined,
+    private readonly apiKey: string | undefined,
+    private readonly fetchImpl: typeof fetch = fetch,
   ) {
     this.provider = createOpenAI({ name: 'audio', baseURL: config.baseUrl, apiKey: apiKey ?? '' });
   }
@@ -36,23 +37,39 @@ export class Audio {
       });
       return text.trim();
     }
-    const { text } = await generateText({
-      model: this.provider.chat(this.config.transcriptionModel),
-      messages: [
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: TRANSCRIBE_PROMPT },
-            // The SDK only sends wav and mp3 as chat audio. Gemini reads the real container
-            // from the bytes, so an OGG voice note works with this label.
-            { type: 'file', data, mediaType: mimeType.includes('wav') ? 'audio/wav' : 'audio/mpeg' },
-          ],
-        },
-      ],
-      maxRetries: 1,
-      abortSignal: AbortSignal.timeout(45_000),
+    // A plain request, not the SDK: its chat provider sends audio only as `input_audio` (wav or mp3),
+    // which some gateways drop without an error (the model then invents a transcript). A `file` part
+    // with a data URL keeps the real type (WhatsApp sends OGG Opus) and reaches Gemini as inline data.
+    const res = await this.fetchImpl(`${this.config.baseUrl.replace(/\/$/, '')}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}),
+      },
+      body: JSON.stringify({
+        model: this.config.transcriptionModel,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: TRANSCRIBE_PROMPT },
+              {
+                type: 'file',
+                file: {
+                  filename: 'voice-note',
+                  file_data: `data:${mimeType.split(';')[0]};base64,${Buffer.from(data).toString('base64')}`,
+                },
+              },
+            ],
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(45_000),
     });
-    return text.trim();
+    if (!res.ok)
+      throw new Error(`transcription failed: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
+    const body = (await res.json()) as { choices?: { message?: { content?: string | null } }[] };
+    return (body.choices?.[0]?.message?.content ?? '').trim();
   }
 
   /** A WhatsApp voice note (OGG Opus) saying `text`. */
